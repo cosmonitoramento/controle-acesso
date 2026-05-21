@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Painel de Acesso — Jirau Energia</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.6.1/sockjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;background:#0f1923;min-height:100vh;color:white}
+
+/* LOGIN */
+.login{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2rem;gap:1.5rem;background:#0f1923}
+.logo{width:80px;height:80px;background:#1a4f72;border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;color:white}
+.login-title{font-size:22px;font-weight:600;text-align:center}
+.login-sub{font-size:13px;color:#8899aa;text-align:center;margin-top:4px}
+.form{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
+.inp{width:100%;background:#1a2535;border:1px solid #2a3a4a;border-radius:10px;padding:13px 14px;font-size:15px;color:white;outline:none}
+.inp:focus{border-color:#3a7fc1}
+.inp::placeholder{color:#4a5a6a}
+.btn-login{background:#1a5276;color:white;border:none;border-radius:10px;padding:14px;font-size:15px;font-weight:600;cursor:pointer;width:100%;transition:background .2s}
+.btn-login:hover{background:#2471a3}
+.btn-login:disabled{background:#1a2535;color:#4a5a6a;cursor:not-allowed}
+.err{background:rgba(192,57,43,.2);border:1px solid rgba(192,57,43,.4);border-radius:8px;padding:10px 14px;font-size:13px;color:#e74c3c;display:none}
+
+/* PAINEL */
+.painel{display:none;flex-direction:column;min-height:100vh}
+.topo{background:#0d1520;border-bottom:1px solid #1a2535;padding:12px 20px;display:flex;align-items:center;justify-content:space-between}
+.topo-l{display:flex;align-items:center;gap:12px}
+.topo-ico{width:36px;height:36px;background:#1a4f72;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px}
+.topo-titulo{font-size:15px;font-weight:600}
+.topo-sub{font-size:12px;color:#8899aa;margin-top:1px}
+.topo-r{display:flex;align-items:center;gap:12px}
+.ws-badge{display:flex;align-items:center;gap:6px;background:#1a2535;border-radius:20px;padding:5px 12px;font-size:12px;color:#8899aa}
+.ws-dot{width:7px;height:7px;border-radius:50%;background:#f39c12;transition:background .3s}
+.ws-dot.on{background:#27ae60;box-shadow:0 0 6px #27ae60}
+.btn-sair{background:#1a2535;border:none;border-radius:8px;color:#8899aa;padding:6px 12px;font-size:12px;cursor:pointer}
+
+/* STATS */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:16px 16px 0}
+.stat{background:#1a2535;border-radius:14px;padding:16px;text-align:center;border:1px solid #2a3a4a}
+.stat-num{font-size:36px;font-weight:700;line-height:1}
+.stat-label{font-size:12px;color:#8899aa;margin-top:6px;text-transform:uppercase;letter-spacing:.5px}
+.stat.entradas .stat-num{color:#27ae60}
+.stat.saidas .stat-num{color:#e74c3c}
+.stat.presentes .stat-num{color:#3a9bd5}
+
+/* FEED */
+.feed-header{padding:16px 16px 8px;display:flex;align-items:center;justify-content:space-between}
+.feed-title{font-size:13px;font-weight:600;color:#8899aa;text-transform:uppercase;letter-spacing:.8px}
+.feed-lista{padding:0 16px 16px;display:flex;flex-direction:column;gap:8px}
+
+.evento{background:#1a2535;border-radius:12px;padding:14px;display:flex;align-items:center;gap:12px;border-left:4px solid;animation:slideIn .3s ease}
+@keyframes slideIn{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:translateX(0)}}
+.evento.entrada{border-left-color:#27ae60}
+.evento.saida{border-left-color:#e74c3c}
+
+.ev-avatar{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;flex-shrink:0}
+.evento.entrada .ev-avatar{background:rgba(39,174,96,.2);color:#27ae60}
+.evento.saida .ev-avatar{background:rgba(231,76,60,.2);color:#e74c3c}
+
+.ev-info{flex:1;min-width:0}
+.ev-nome{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev-detalhe{font-size:12px;color:#8899aa;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.ev-right{text-align:right;flex-shrink:0}
+.ev-dir{font-size:12px;font-weight:600;padding:3px 10px;border-radius:20px}
+.evento.entrada .ev-dir{background:rgba(39,174,96,.2);color:#27ae60}
+.evento.saida .ev-dir{background:rgba(231,76,60,.2);color:#e74c3c}
+.ev-hora{font-size:12px;color:#8899aa;margin-top:4px;font-family:'Courier New',monospace}
+
+.vazio{text-align:center;padding:40px 20px;color:#4a5a6a;font-size:14px}
+.vazio-ico{font-size:40px;margin-bottom:12px}
+
+/* DESTAQUE - evento recente grande */
+.destaque{margin:16px 16px 0;background:#1a2535;border-radius:16px;padding:20px;display:none;animation:pulse .5s ease;border:1px solid #2a3a4a}
+@keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.02)}100%{transform:scale(1)}}
+.dest-top{display:flex;align-items:center;gap:16px}
+.dest-av{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;flex-shrink:0}
+.destaque.entrada .dest-av{background:rgba(39,174,96,.2);color:#27ae60;border:2px solid #27ae60}
+.destaque.saida .dest-av{background:rgba(231,76,60,.2);color:#e74c3c;border:2px solid #e74c3c}
+.dest-nome{font-size:18px;font-weight:700}
+.dest-info{font-size:13px;color:#8899aa;margin-top:4px}
+.dest-dir{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:20px;font-size:14px;font-weight:600;margin-top:10px}
+.destaque.entrada .dest-dir{background:rgba(39,174,96,.2);color:#27ae60}
+.destaque.saida .dest-dir{background:rgba(231,76,60,.2);color:#e74c3c}
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div class="login" id="tela-login">
+  <div class="logo">JE</div>
+  <div>
+    <div class="login-title">Painel de Acesso</div>
+    <div class="login-sub">Jirau Energia — Monitoramento em Tempo Real</div>
+  </div>
+  <div class="form">
+    <input type="email" class="inp" id="lu" placeholder="usuário@jirauenergia.com.br" autocomplete="username"/>
+    <input type="password" class="inp" id="lp" placeholder="senha" autocomplete="current-password"/>
+    <div class="err" id="lerr">Usuário ou senha incorretos.</div>
+    <button class="btn-login" id="btn-login" onclick="login()">Entrar</button>
+  </div>
+</div>
+
+<!-- PAINEL -->
+<div class="painel" id="painel">
+  <div class="topo">
+    <div class="topo-l">
+      <div class="topo-ico">🏭</div>
+      <div>
+        <div class="topo-titulo">Painel de Acesso — Jirau Energia</div>
+        <div class="topo-sub" id="op-nome">Operador: —</div>
+      </div>
+    </div>
+    <div class="topo-r">
+      <div class="ws-badge"><div class="ws-dot" id="ws-dot"></div><span id="ws-txt">Conectando...</span></div>
+      <button class="btn-sair" onclick="sair()">Sair</button>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat entradas"><div class="stat-num" id="n-ent">0</div><div class="stat-label">Entradas</div></div>
+    <div class="stat saidas"><div class="stat-num" id="n-sai">0</div><div class="stat-label">Saídas</div></div>
+    <div class="stat presentes"><div class="stat-num" id="n-pre">0</div><div class="stat-label">Presentes</div></div>
+  </div>
+
+  <div class="destaque entrada" id="destaque">
+    <div class="dest-top">
+      <div class="dest-av" id="dest-av">--</div>
+      <div>
+        <div class="dest-nome" id="dest-nome">—</div>
+        <div class="dest-info" id="dest-info">—</div>
+      </div>
+    </div>
+    <div class="dest-dir" id="dest-dir">↓ Entrada</div>
+  </div>
+
+  <div class="feed-header">
+    <div class="feed-title">Registros em Tempo Real</div>
+  </div>
+  <div class="feed-lista" id="feed">
+    <div class="vazio"><div class="vazio-ico">📡</div>Aguardando batidas nos coletores...</div>
+  </div>
+</div>
+
+<script>
+const CFG = {
+  SENIOR: 'https://platform.senior.com.br/t/senior.com.br/bridge/1.0/rest',
+  CLIENT_ID: '548200ea-a391-404c-9a89-12588d8e2615',
+  TENANT: 'jirauenergia.com.br',
+  WS: 'https://platform.senior.com.br/websocket/subscription'
+};
+
+let token = null, stomp = null;
+let stats = { ent: 0, sai: 0, pre: 0 };
+let feed = [];
+
+async function login() {
+  const u = document.getElementById('lu').value.trim();
+  const p = document.getElementById('lp').value;
+  const btn = document.getElementById('btn-login');
+  const err = document.getElementById('lerr');
+  if (!u || !p) { err.textContent='Preencha todos os campos.'; err.style.display='block'; return; }
+  btn.disabled = true; btn.textContent = 'Entrando...'; err.style.display = 'none';
+  try {
+    const r = await fetch(`${CFG.SENIOR}/platform/authentication/actions/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'client_id': CFG.CLIENT_ID },
+      body: JSON.stringify({ username: u, password: p, tenantName: CFG.TENANT })
+    });
+    const d = await r.json();
+    const j = typeof d.jsonToken === 'string' ? JSON.parse(d.jsonToken) : d.jsonToken;
+    token = j?.access_token || d.access_token;
+    if (!token) throw new Error();
+    document.getElementById('tela-login').style.display = 'none';
+    document.getElementById('painel').style.display = 'flex';
+    document.getElementById('op-nome').textContent = 'Operador: ' + u.split('@')[0].replace('.',' ').replace(/\b\w/g,l=>l.toUpperCase());
+    conectar();
+  } catch { err.textContent = 'Usuário ou senha incorretos.'; err.style.display = 'block'; }
+  btn.disabled = false; btn.textContent = 'Entrar';
+}
+
+function sair() {
+  if (stomp) stomp.disconnect();
+  token = null; stats = {ent:0,sai:0,pre:0}; feed = [];
+  document.getElementById('painel').style.display = 'none';
+  document.getElementById('tela-login').style.display = 'flex';
+  document.getElementById('lp').value = '';
+  document.getElementById('feed').innerHTML = '<div class="vazio"><div class="vazio-ico">📡</div>Aguardando batidas nos coletores...</div>';
+  atualizarStats();
+}
+
+function conectar() {
+  setWs('Conectando...', false);
+  const sock = new SockJS(CFG.WS);
+  stomp = Stomp.over(sock);
+  stomp.debug = null;
+  stomp.connect(
+    { Authorization: `Bearer ${token}` },
+    () => {
+      setWs('Ao vivo ●', true);
+      stomp.subscribe(`/topic/${CFG.TENANT}/sam/websocket/accessWebSocketNotification`, msg => {
+        try { processar(JSON.parse(msg.body)); } catch(e) {}
+      });
+    },
+    () => { setWs('Reconectando...', false); setTimeout(conectar, 5000); }
+  );
+}
+
+function setWs(txt, on) {
+  document.getElementById('ws-txt').textContent = txt;
+  document.getElementById('ws-dot').className = 'ws-dot' + (on ? ' on' : '');
+}
+
+function processar(ev) {
+  const nome = ev.personName || ev.person?.name || 'Desconhecido';
+  const dir = ev.direction || ev.movementDirection || '';
+  const isEnt = ['ENTRANCE','ENTRY','ENTRADA'].includes(dir);
+  const local = ev.physicalLocationName || ev.physicalLocation?.name || '';
+  const disp = ev.deviceName || ev.device?.name || '';
+  const hora = new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const ini = nome.split(' ').filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase();
+
+  // Stats
+  if (isEnt) { stats.ent++; stats.pre++; }
+  else { stats.sai++; stats.pre = Math.max(0, stats.pre-1); }
+  atualizarStats();
+
+  // Destaque
+  const dest = document.getElementById('destaque');
+  dest.className = 'destaque ' + (isEnt ? 'entrada' : 'saida');
+  document.getElementById('dest-av').textContent = ini;
+  document.getElementById('dest-nome').textContent = nome;
+  document.getElementById('dest-info').textContent = (local || disp) ? [local, disp].filter(Boolean).join(' — ') : hora;
+  document.getElementById('dest-dir').textContent = isEnt ? '↓ Entrada' : '↑ Saída';
+  dest.style.display = 'block';
+  clearTimeout(dest._t);
+  dest._t = setTimeout(() => dest.style.display = 'none', 6000);
+
+  // Feed
+  feed.unshift({ nome, ini, isEnt, local, disp, hora });
+  if (feed.length > 30) feed.pop();
+  renderFeed();
+}
+
+function atualizarStats() {
+  document.getElementById('n-ent').textContent = stats.ent;
+  document.getElementById('n-sai').textContent = stats.sai;
+  document.getElementById('n-pre').textContent = stats.pre;
+}
+
+function renderFeed() {
+  document.getElementById('feed').innerHTML = feed.map(r => `
+    <div class="evento ${r.isEnt ? 'entrada' : 'saida'}">
+      <div class="ev-avatar">${r.ini}</div>
+      <div class="ev-info">
+        <div class="ev-nome">${r.nome}</div>
+        <div class="ev-detalhe">${[r.local, r.disp].filter(Boolean).join(' — ') || '—'}</div>
+      </div>
+      <div class="ev-right">
+        <div class="ev-dir">${r.isEnt ? '↓ Entrada' : '↑ Saída'}</div>
+        <div class="ev-hora">${r.hora}</div>
+      </div>
+    </div>`).join('');
+}
+
+document.getElementById('lp').addEventListener('keypress', e => { if(e.key==='Enter') login(); });
+document.getElementById('lu').addEventListener('keypress', e => { if(e.key==='Enter') document.getElementById('lp').focus(); });
+</script>
+</body>
+</html>
